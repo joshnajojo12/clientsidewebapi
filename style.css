@@ -1586,6 +1586,165 @@ body.light-theme .form-group input {
     margin-top: 10px;
 }
 
+/* --- Navigation Tabs --- */
+.navigation-tabs {
+    display: flex;
+    padding: 6px;
+    gap: 8px;
+    border-radius: var(--radius-md);
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    margin-bottom: 20px;
+    width: 100%;
+}
+
+.tab-btn {
+    flex: 1;
+    font-family: var(--font-primary);
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 10px 16px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.tab-btn:hover {
+    color: var(--text-main);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+body.light-theme .tab-btn:hover {
+    background: rgba(0, 0, 0, 0.02);
+}
+
+.tab-btn.active {
+    color: var(--text-inverse);
+    background: var(--primary);
+    box-shadow: 0 4px 12px var(--primary-glow);
+    font-weight: 600;
+}
+
+/* --- Movie Card Genre --- */
+.movie-card-genre {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 6px;
+    font-weight: 450;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* --- Skeleton Loading Cards --- */
+.skeleton-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--radius-md);
+    height: 380px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.skeleton-poster {
+    width: 100%;
+    height: 70%;
+    background: rgba(255, 255, 255, 0.05);
+    position: relative;
+    overflow: hidden;
+}
+
+body.light-theme .skeleton-poster {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+.skeleton-info {
+    padding: 14px;
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.skeleton-title {
+    height: 16px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    width: 80%;
+    position: relative;
+    overflow: hidden;
+}
+
+body.light-theme .skeleton-title {
+    background: rgba(0, 0, 0, 0.08);
+}
+
+.skeleton-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.skeleton-text {
+    height: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 3px;
+    width: 30%;
+    position: relative;
+    overflow: hidden;
+}
+
+body.light-theme .skeleton-text {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+.skeleton-btn {
+    height: 20px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 4px;
+    width: 40%;
+    position: relative;
+    overflow: hidden;
+}
+
+body.light-theme .skeleton-btn {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+/* Pulsing effect */
+.skeleton-pulse {
+    position: relative;
+}
+
+.skeleton-pulse::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.04), transparent);
+    animation: loading-pulse 1.5s infinite;
+}
+
+body.light-theme .skeleton-pulse::after {
+    background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.04), transparent);
+}
+
+@keyframes loading-pulse {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+}
+
 /* --- Responsive Media Queries --- */
 @media (max-width: 992px) {
     .content-grid {

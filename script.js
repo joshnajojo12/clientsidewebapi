@@ -14,7 +14,8 @@ const state = {
     recentSearches: JSON.parse(localStorage.getItem('movie_explorer_history')) || [],
     favorites: JSON.parse(localStorage.getItem('movie_explorer_favorites')) || [],
     theme: localStorage.getItem('movie_explorer_theme') || 'dark',
-    debounceTimeout: null
+    debounceTimeout: null,
+    currentTab: 'trending'
 };
 
 // --- DOM Cache Elements ---
@@ -27,6 +28,13 @@ const DOM = {
     apiStatusText: document.querySelector('#apiStatusPill .status-text'),
     apiKeyBanner: document.getElementById('apiKeyBanner'),
     bannerConfigureBtn: document.getElementById('bannerConfigureBtn'),
+    logo: document.querySelector('.logo'),
+
+    // Navigation Tabs
+    navigationTabs: document.getElementById('navigationTabs'),
+    tabTrending: document.getElementById('tabTrending'),
+    tabSearchResults: document.getElementById('tabSearchResults'),
+    tabFavorites: document.getElementById('tabFavorites'),
 
     // Search elements
     searchForm: document.getElementById('searchForm'),
@@ -95,6 +103,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderSearchHistory();
     renderFavorites();
     setupEventListeners();
+    switchTab('trending'); // Load trending movies by default
 });
 
 // --- Theme Setup ---
@@ -147,6 +156,28 @@ function initApiStatus() {
 
 // --- Event Listeners Binding ---
 function setupEventListeners() {
+    // Logo Home click
+    if (DOM.logo) {
+        DOM.logo.addEventListener('click', () => {
+            DOM.searchInput.value = '';
+            DOM.clearSearchBtn.classList.add('hidden');
+            DOM.suggestionsBox.classList.add('hidden');
+            state.currentQuery = '';
+            switchTab('trending');
+        });
+    }
+
+    // Tabs navigation clicks
+    if (DOM.tabTrending) {
+        DOM.tabTrending.addEventListener('click', () => switchTab('trending'));
+    }
+    if (DOM.tabSearchResults) {
+        DOM.tabSearchResults.addEventListener('click', () => switchTab('search'));
+    }
+    if (DOM.tabFavorites) {
+        DOM.tabFavorites.addEventListener('click', () => switchTab('favorites'));
+    }
+
     // Theme & Settings Header clicks
     DOM.themeToggleBtn.addEventListener('click', toggleTheme);
     DOM.settingsBtn.addEventListener('click', () => openModal(DOM.settingsModal));
@@ -327,7 +358,7 @@ function performSearch(query) {
     state.currentQuery = query;
     state.currentPage = 1;
     addSearchHistory(query);
-    loadMovies();
+    switchTab('search');
 }
 
 async function loadMovies() {
@@ -352,6 +383,15 @@ async function loadMovies() {
             DOM.resultsMetaHeader.classList.remove('hidden');
             DOM.resultsTitleText.textContent = `Search results for "${state.currentQuery}"`;
             DOM.resultsCountBadge.textContent = `${resultsCount} found`;
+            
+            // Switch to search tab UI active style
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.tab === 'search');
+            });
+            state.currentTab = 'search';
+            showLoading(false);
+        } else {
+            showError('No Results Found', 'No movies found.');
         }
     } catch (error) {
         showError('No Results Found', error.message || 'We couldn\'t find any movies matching that query. Please try another name.');
@@ -370,6 +410,10 @@ function renderMoviesList(movies) {
         const posterUrl = movie.Poster !== 'N/A' ? movie.Poster : 'https://placehold.co/300x450/1c183a/9fa6b2?text=No+Poster+Available';
         const isFav = isFavorite(movie.imdbID);
 
+        const hasDetails = movie.imdbRating !== undefined;
+        const initialRating = hasDetails && movie.imdbRating !== 'N/A' ? `IMDb ${movie.imdbRating}` : 'IMDb ...';
+        const initialGenre = hasDetails && movie.Genre && movie.Genre !== 'N/A' ? movie.Genre.split(', ').slice(0, 2).join(', ') : '...';
+
         card.innerHTML = `
             <div class="movie-poster-container">
                 <img src="${posterUrl}" alt="${movie.Title}" class="movie-poster-img" loading="lazy">
@@ -381,26 +425,30 @@ function renderMoviesList(movies) {
             </div>
             <div class="movie-card-info">
                 <div class="movie-card-header">
-                    <h4 class="movie-card-title">${movie.Title}</h4>
+                    <h4 class="movie-card-title" title="${movie.Title}">${movie.Title}</h4>
                     <div class="movie-card-meta">
                         <span>${movie.Year}</span>
                         <span class="movie-card-type">${movie.Type}</span>
                     </div>
                 </div>
+                <div class="movie-card-genre" id="card-genre-${movie.imdbID}">
+                    ${initialGenre}
+                </div>
                 <div class="movie-card-footer">
                     <div class="rating-badge" id="card-rate-${movie.imdbID}">
-                        <!-- Async populated IMDb rating or standard icon -->
                         <svg width="12" height="12" viewBox="0 0 24 24" stroke-width="2">
                             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
                         </svg>
-                        <span>IMDb ...</span>
+                        <span>${initialRating}</span>
                     </div>
                 </div>
             </div>
         `;
 
-        // Load simple ratings in card background
-        fetchAndInjectCardRating(movie.imdbID);
+        // If details aren't preloaded, fetch them async
+        if (!hasDetails) {
+            fetchAndInjectCardRating(movie.imdbID);
+        }
 
         // Click card triggers details modal (except if clicking the heart button)
         card.addEventListener('click', (e) => {
@@ -420,7 +468,7 @@ function renderMoviesList(movies) {
 
 async function fetchAndInjectCardRating(imdbID) {
     try {
-        // Fetch simple object details to pull rating
+        // Fetch simple object details to pull rating and genre
         const data = await fetchFromOMDb({ i: imdbID });
         const ratingElement = document.getElementById(`card-rate-${imdbID}`);
         if (ratingElement && data) {
@@ -431,6 +479,11 @@ async function fetchAndInjectCardRating(imdbID) {
                 </svg>
                 <span>IMDb ${score}</span>
             `;
+        }
+        const genreElement = document.getElementById(`card-genre-${imdbID}`);
+        if (genreElement && data) {
+            const genre = data.Genre && data.Genre !== 'N/A' ? data.Genre.split(', ').slice(0, 2).join(', ') : 'N/A';
+            genreElement.textContent = genre;
         }
     } catch {
         // fail silently for ratings load errors
@@ -590,9 +643,11 @@ function handleSettingsSave(e) {
     initApiStatus();
     closeModal(DOM.settingsModal);
 
-    // Run load if we had query pending
+    // Run load if we had query pending, otherwise load trending
     if (state.currentQuery) {
-        loadMovies();
+        switchTab('search');
+    } else {
+        switchTab('trending');
     }
 }
 
@@ -602,22 +657,11 @@ function handleSettingsClear() {
     initApiStatus();
     closeModal(DOM.settingsModal);
 
-    // Run search if we had query pending, otherwise show welcome card
+    // Run search if we had query pending, otherwise load trending
     if (state.currentQuery) {
-        loadMovies();
+        switchTab('search');
     } else {
-        DOM.moviesGrid.innerHTML = `
-            <div class="welcome-card glass-card">
-                <div class="welcome-icon">
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <polygon points="10 8 16 12 10 16 10 8"></polygon>
-                    </svg>
-                </div>
-                <h3>Welcome to Movie Explorer</h3>
-                <p>Search for any movie title or television series using the search box above to display ratings, synopsis details, actors, and save them to your custom favorites playlist.</p>
-            </div>
-        `;
+        switchTab('trending');
     }
 }
 
@@ -649,12 +693,12 @@ function closeModal(modal) {
 
 function showLoading(isLoading) {
     if (isLoading) {
-        DOM.loadingState.classList.remove('hidden');
-        DOM.moviesGrid.classList.add('hidden');
+        DOM.loadingState.classList.add('hidden'); // Hide original spinner
         DOM.errorState.classList.add('hidden');
+        renderSkeletons();
+        DOM.moviesGrid.classList.remove('hidden');
     } else {
         DOM.loadingState.classList.add('hidden');
-        DOM.moviesGrid.classList.remove('hidden');
     }
 }
 
@@ -771,6 +815,11 @@ function addFavorite(movie) {
     state.favorites.push(minimalMovie);
     localStorage.setItem('movie_explorer_favorites', JSON.stringify(state.favorites));
     renderFavorites();
+
+    // Re-render favorites grid instantly if currently active tab
+    if (state.currentTab === 'favorites') {
+        renderFavoritesGrid();
+    }
 }
 
 function removeFavorite(imdbID) {
@@ -786,6 +835,11 @@ function removeFavorite(imdbID) {
     // Refresh card states inside results grid
     const cardBtn = DOM.moviesGrid.querySelector(`.fav-card-btn[data-id="${imdbID}"]`);
     if (cardBtn) cardBtn.classList.remove('active');
+
+    // Re-render favorites grid instantly if currently active tab
+    if (state.currentTab === 'favorites') {
+        renderFavoritesGrid();
+    }
 }
 
 function renderFavorites() {
@@ -830,4 +884,149 @@ function renderFavorites() {
 
         DOM.favoritesShelf.appendChild(item);
     });
+}
+
+// --- Curated Trending Movies (Fallback for popular) ---
+const TRENDING_MOVIE_TITLES = [
+    "Deadpool & Wolverine",
+    "Inside Out 2",
+    "Dune: Part Two",
+    "Oppenheimer",
+    "Barbie",
+    "Spider-Man: Across the Spider-Verse",
+    "Interstellar",
+    "The Dark Knight",
+    "Inception",
+    "Gladiator",
+    "The Matrix",
+    "Avatar: The Way of Water",
+    "Avengers: Endgame",
+    "Joker",
+    "Guardians of the Galaxy Vol. 3",
+    "Everything Everywhere All at Once",
+    "Top Gun: Maverick",
+    "The Shawshank Redemption",
+    "Pulp Fiction",
+    "Spider-Man: No Way Home"
+];
+
+function switchTab(tabName) {
+    state.currentTab = tabName;
+
+    // Update tab UI active states
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+
+    if (tabName === 'trending') {
+        loadTrendingMovies();
+    } else if (tabName === 'search') {
+        if (state.currentQuery) {
+            loadMovies();
+        } else {
+            DOM.moviesGrid.innerHTML = `
+                <div class="welcome-card glass-card">
+                    <div class="welcome-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polygon points="10 8 16 12 10 16 10 8"></polygon>
+                        </svg>
+                    </div>
+                    <h3>Ready to Search</h3>
+                    <p>Enter a movie or series title in the search box above to get started.</p>
+                </div>
+            `;
+            DOM.resultsMetaHeader.classList.add('hidden');
+            DOM.paginationContainer.classList.add('hidden');
+        }
+    } else if (tabName === 'favorites') {
+        renderFavoritesGrid();
+    }
+}
+
+function renderFavoritesGrid() {
+    DOM.resultsMetaHeader.classList.remove('hidden');
+    DOM.resultsTitleText.textContent = '❤️ My Favourites';
+    DOM.resultsCountBadge.textContent = `${state.favorites.length} saved`;
+    DOM.paginationContainer.classList.add('hidden');
+    DOM.errorState.classList.add('hidden');
+    DOM.loadingState.classList.add('hidden');
+
+    if (state.favorites.length === 0) {
+        DOM.moviesGrid.innerHTML = `
+            <div class="welcome-card glass-card">
+                <div class="welcome-icon" style="color: var(--danger); background: var(--danger-glow);">
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                    </svg>
+                </div>
+                <h3>No Favourites Yet</h3>
+                <p>Click the heart icon on any movie card to save it here.</p>
+            </div>
+        `;
+        return;
+    }
+
+    renderMoviesList(state.favorites);
+}
+
+function renderSkeletons() {
+    DOM.moviesGrid.innerHTML = '';
+    for (let i = 0; i < 8; i++) {
+        const card = document.createElement('div');
+        card.className = 'skeleton-card';
+        card.innerHTML = `
+            <div class="skeleton-poster skeleton-pulse"></div>
+            <div class="skeleton-info">
+                <div class="skeleton-title skeleton-pulse"></div>
+                <div class="skeleton-meta">
+                    <div class="skeleton-text skeleton-pulse"></div>
+                    <div class="skeleton-text skeleton-pulse"></div>
+                </div>
+                <div class="skeleton-meta" style="margin-top: 10px; border-top: 1px solid var(--glass-border); padding-top: 8px;">
+                    <div class="skeleton-btn skeleton-pulse"></div>
+                </div>
+            </div>
+        `;
+        DOM.moviesGrid.appendChild(card);
+    }
+}
+
+async function loadTrendingMovies() {
+    if (!state.apiKey) {
+        showError('API Key Missing', 'You need an OMDb API Key to perform search queries. Please click the settings button in the top right to configure your key.');
+        return;
+    }
+
+    showLoading(true);
+    DOM.resultsMetaHeader.classList.add('hidden');
+    DOM.paginationContainer.classList.add('hidden');
+
+    try {
+        const promises = TRENDING_MOVIE_TITLES.map(async (title) => {
+            try {
+                return await fetchFromOMDb({ t: title });
+            } catch (err) {
+                console.error(`Failed to fetch trending movie "${title}":`, err);
+                return null;
+            }
+        });
+
+        const results = await Promise.all(promises);
+        const movies = results.filter(movie => movie !== null);
+
+        if (movies.length > 0) {
+            renderMoviesList(movies);
+
+            // Show stats header
+            DOM.resultsMetaHeader.classList.remove('hidden');
+            DOM.resultsTitleText.textContent = '🔥 Trending Movies Today';
+            DOM.resultsCountBadge.textContent = `${movies.length} featured`;
+            showLoading(false);
+        } else {
+            showError('Trending Movies Today', 'Failed to load trending movies.');
+        }
+    } catch (error) {
+        showError('Trending Movies Today', error.message || 'Failed to load trending movies.');
+    }
 }
